@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>太極武道坊｜線上排課系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @layer base {
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+        background-color: #f8fafc;
+        color: #0f172a;
+      }
+    }
+    .slot-selected-student {
+      background-color: #0f766e !important;
+      color: #ffffff !important;
+      border-color: #0f766e !important;
+    }
+    .slot-confirmed {
+      background-color: #dcfce7;
+      color: #14532d;
+      border-color: #86efac;
+    }
+    .slot-pending {
+      background-color: #fef3c7;
+      color: #78350f;
+      border-color: #fcd34d;
+    }
+    .slot-conflict {
+      background-color: #fee2e2;
+      color: #7f1d1d;
+      border-color: #f87171;
+    }
+    .slot-empty {
+      background-color: #ffffff;
+      color: #334155;
+      border-color: #e2e8f0;
+    }
+    .slot-empty:hover {
+      background-color: #f1f5f9;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="font-bold tracking-wide text-sm sm:text-base">太極武道坊｜線上排課系統</span>
+        <span id="modeBadge" class="text-[11px] px-2 py-0.5 rounded bg-teal-600 text-white font-medium">學員填寫</span>
+      </div>
+      <div class="flex items-center gap-1.5 text-xs">
+        <button id="btnSwitchStudent" onclick="switchToStudentView()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-100 transition cursor-pointer">
+          學員填寫
+        </button>
+        <button id="btnSwitchTeacher" onclick="switchToTeacherView()" class="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium transition cursor-pointer">
+          教師後台
+        </button>
+        <button id="btnTeacherLogout" onclick="logoutTeacher()" class="hidden px-2.5 py-1 rounded bg-rose-700 hover:bg-rose-600 text-white transition cursor-pointer">
+          登出後台
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="cloudBanner" class="hidden bg-sky-50 border-b border-sky-200 text-sky-900 text-xs">
+    <div class="max-w-6xl mx-auto px-3 py-1 flex items-center justify-between gap-2">
+      <span id="cloudStatusText">雲端同步已啟用</span>
+      <button id="btnManualSync" onclick="pullFromCloud(true)" class="px-2 py-0.5 rounded bg-sky-700 hover:bg-sky-600 text-white cursor-pointer">
+        重新整理資料
+      </button>
+    </div>
+  </div>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-2 sm:px-4 py-2">
+    <section id="studentSection" class="space-y-2">
+      <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-xs space-y-2">
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <div class="sm:col-span-5">
+            <label for="studentNameInput" class="block text-xs font-semibold text-slate-700 mb-0.5">姓名</label>
+            <div class="flex gap-1.5">
+              <input
+                id="studentNameInput"
+                type="text"
+                placeholder="請輸入您的姓名"
+                oninput="onStudentNameChange()"
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+              <button
+                id="btnClearRememberedName"
+                type="button"
+                onclick="clearRememberedName()"
+                title="清除記住的姓名"
+                class="hidden shrink-0 px-2 py-1 rounded-lg border border-slate-300 text-xs text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                清除
+              </button>
+            </div>
+          </div>
+
+          <div class="sm:col-span-4">
+            <label class="block text-xs font-semibold text-slate-700 mb-0.5">選擇月份</label>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="changeStudentMonth(-1)" class="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs cursor-pointer">◀</button>
+              <div id="studentMonthLabel" class="flex-1 text-center font-bold text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg py-1"></div>
+              <button type="button" onclick="changeStudentMonth(1)" class="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs cursor-pointer">▶</button>
+            </div>
+          </div>
+
+          <div class="sm:col-span-3 flex items-center justify-between sm:justify-end gap-1.5">
+            <span id="studentSelectedCount" class="text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-1 rounded-lg">
+              已選 0 堂
+            </span>
+            <button
+              type="button"
+              onclick="clearStudentSelection()"
+              class="text-xs px-2 py-1 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              清空
+            </button>
+          </div>
+        </div>
+
+        <div id="slotLegendBar" class="pt-1.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-0.5 text-[11px] sm:text-xs text-slate-700"></div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-1.5 sm:p-2.5 shadow-xs">
+        <div class="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[11px] sm:text-xs font-bold text-slate-600 pb-1">
+          <div class="text-rose-600">日</div>
+          <div>一</div>
+          <div>二</div>
+          <div>三</div>
+          <div>四</div>
+          <div>五</div>
+          <div class="text-sky-700">六</div>
+        </div>
+        <div id="studentCalendarGrid" class="grid grid-cols-7 gap-0.5 sm:gap-1"></div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-xs space-y-2">
+        <div>
+          <div class="text-xs font-semibold text-slate-700 mb-1">已選時段核對</div>
+          <div id="studentSelectionSummary" class="min-h-[32px] rounded-lg bg-slate-50 border border-slate-200 px-2 py-1.5 text-xs text-slate-500 flex flex-wrap gap-1 items-center">
+            尚未勾選任何日期與時段
+          </div>
+        </div>
+
+        <div>
+          <label for="studentNoteInput" class="block text-xs font-semibold text-slate-700 mb-0.5">備註</label>
+          <textarea
+            id="studentNoteInput"
+            rows="2"
+            placeholder="如有改期、請假或其他提醒事項，請寫在這裡..."
+            class="w-full rounded-lg border border-slate-300 px-2.5 py-1 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-600"
+          ></textarea>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <div id="studentSubmitFeedback" class="text-xs font-medium text-teal-700"></div>
+          <button
+            id="btnSubmitStudent"
+            type="button"
+            onclick="submitStudentSchedule()"
+            class="px-4 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-xs sm:text-sm font-semibold shadow-xs transition cursor-pointer"
+          >
+            提交排課申請
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="teacherAuthSection" class="hidden max-w-sm mx-auto mt-10">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
+        <div class="text-center">
+          <h2 class="text-base font-bold text-slate-900">教師後台驗證</h2>
+        </div>
+        <div>
+          <label for="teacherPinInput" class="block text-xs font-semibold text-slate-700 mb-1">PIN 碼</label>
+          <input
+            id="teacherPinInput"
+            type="password"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="輸入 PIN 碼"
+            onkeydown="if(event.key==='Enter') verifyTeacherPin()"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-center tracking-widest focus:outline-none focus:ring-2 focus:ring-amber-600"
+          />
+        </div>
+        <div id="teacherPinError" class="text-xs text-rose-600 font-medium min-h-[16px]"></div>
+        <button
+          type="button"
+          onclick="verifyTeacherPin()"
+          class="w-full py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold cursor-pointer"
+        >
+          進入後台
+        </button>
+      </div>
+    </section>
+
+    <section id="teacherDashboardSection" class="hidden space-y-2.5">
+      <div class="bg-white rounded-xl border border-slate-200 p-2 sm:p-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1">
+          <button id="tabMaster" onclick="switchTeacherTab('master')" class="px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-slate-900 text-white cursor-pointer">
+            全體總課表
+          </button>
+          <button id="tabStudent" onclick="switchTeacherTab('student')" class="px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+            個別學員課表
+          </button>
+          <button id="tabPending" onclick="switchTeacherTab('pending')" class="px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer flex items-center gap-1">
+            <span>待安排</span>
+            <span id="pendingCountBadge" class="px-1.5 rounded-full text-[11px] bg-amber-500 text-white">0</span>
+          </button>
+          <button id="tabLogs" onclick="switchTeacherTab('logs')" class="px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+            修改紀錄與設定
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="changeTeacherMonth(-1)" class="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs cursor-pointer">◀</button>
+          <div id="teacherMonthLabel" class="min-w-[96px] text-center font-bold text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg px-2 py-1"></div>
+          <button type="button" onclick="changeTeacherMonth(1)" class="px-2 py-1 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs cursor-pointer">▶</button>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-200 border border-emerald-500 inline-block"></span>正式課程</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-amber-200 border border-amber-500 inline-block"></span>待安排</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs bg-rose-200 border border-rose-500 inline-block"></span>衝堂／異常</span>
+        </div>
+        <button type="button" onclick="openAddLessonModal()" class="px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold cursor-pointer">
+          + 新增課程
+        </button>
+      </div>
+
+      <div id="teacherTabMaster" class="space-y-2.5">
+        <div class="bg-white rounded-xl border border-slate-200 p-1.5 sm:p-2.5 shadow-xs">
+          <div class="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[11px] sm:text-xs font-bold text-slate-600 pb-1">
+            <div class="text-rose-600">日</div>
+            <div>一</div>
+            <div>二</div>
+            <div>三</div>
+            <div>四</div>
+            <div>五</div>
+            <div class="text-sky-700">六</div>
+          </div>
+          <div id="masterCalendarGrid" class="grid grid-cols-7 gap-0.5 sm:gap-1"></div>
+        </div>
+
+        <div id="selectedDayDetailPanel" class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-100">
+            <div id="selectedDayTitle" class="font-bold text-xs sm:text-sm text-slate-900">請點選上方月曆中的任一天查看四時段詳情</div>
+            <button id="btnAddOnSelectedDay" type="button" onclick="openAddLessonModal(activeSelectedDateStr)" class="hidden px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-white text-xs cursor-pointer">
+              + 在此日新增
+            </button>
+          </div>
+          <div id="selectedDaySlotsContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2"></div>
+        </div>
+      </div>
+
+      <div id="teacherTabStudent" class="hidden space-y-2.5">
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+            <label for="teacherStudentSelect" class="text-xs font-semibold text-slate-700">選擇學員</label>
+            <select id="teacherStudentSelect" onchange="renderTeacherStudentView()" class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs sm:text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-600"></select>
+            <input id="teacherStudentSearch" type="text" placeholder="搜尋姓名..." oninput="filterTeacherStudentDropdown()" class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+          </div>
+          <div id="teacherStudentStats" class="text-xs text-slate-600 font-medium"></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-1.5 sm:p-2.5 shadow-xs">
+          <div class="grid grid-cols-7 gap-0.5 sm:gap-1 text-center text-[11px] sm:text-xs font-bold text-slate-600 pb-1">
+            <div class="text-rose-600">日</div>
+            <div>一</div>
+            <div>二</div>
+            <div>三</div>
+            <div>四</div>
+            <div>五</div>
+            <div class="text-sky-700">六</div>
+          </div>
+          <div id="teacherStudentCalendarGrid" class="grid grid-cols-7 gap-0.5 sm:gap-1"></div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-2.5 shadow-xs">
+          <div class="text-xs font-bold text-slate-800 mb-1.5">該學員課程明細與備註</div>
+          <div id="teacherStudentLessonList" class="space-y-1.5 text-xs"></div>
+        </div>
+      </div>
+
+      <div id="teacherTabPending" class="hidden space-y-2">
+        <div id="pendingListContainer" class="space-y-2"></div>
+      </div>
+
+      <div id="teacherTabLogs" class="hidden space-y-2.5">
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-xs space-y-2.5">
+          <div class="font-bold text-sm text-slate-900">時段時間與後台 PIN 設定</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label class="block text-xs text-slate-600 mb-0.5">早（標籤／時段）</label>
+              <div class="flex gap-1">
+                <input id="cfgLabelMorning" type="text" class="w-14 rounded border border-slate-300 px-1.5 py-1 text-xs" />
+                <input id="cfgSlotMorning" type="text" class="flex-1 rounded border border-slate-300 px-2 py-1 text-xs" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-0.5">A（標籤／時段）</label>
+              <div class="flex gap-1">
+                <input id="cfgLabelAfternoonA" type="text" class="w-14 rounded border border-slate-300 px-1.5 py-1 text-xs" />
+                <input id="cfgSlotAfternoonA" type="text" class="flex-1 rounded border border-slate-300 px-2 py-1 text-xs" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-0.5">B（標籤／時段）</label>
+              <div class="flex gap-1">
+                <input id="cfgLabelAfternoonB" type="text" class="w-14 rounded border border-slate-300 px-1.5 py-1 text-xs" />
+                <input id="cfgSlotAfternoonB" type="text" class="flex-1 rounded border border-slate-300 px-2 py-1 text-xs" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-0.5">晚（標籤／時段）</label>
+              <div class="flex gap-1">
+                <input id="cfgLabelEvening" type="text" class="w-14 rounded border border-slate-300 px-1.5 py-1 text-xs" />
+                <input id="cfgSlotEvening" type="text" class="flex-1 rounded border border-slate-300 px-2 py-1 text-xs" />
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <div>
+              <label class="block text-xs text-slate-600 mb-0.5">新教師後台 PIN 碼</label>
+              <input id="cfgNewPin" type="password" placeholder="留空則維持目前 PIN 碼" class="w-full rounded border border-slate-300 px-2.5 py-1 text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-600 mb-0.5">Google Apps Script 雲端同步網址</label>
+              <input id="cfgGasUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded border border-slate-300 px-2.5 py-1 text-xs" />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div id="cfgSaveFeedback" class="text-xs font-medium text-teal-700"></div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="exportBackupJson()" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs cursor-pointer">
+                匯出 JSON 備份
+              </button>
+              <button type="button" onclick="saveSettings()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+                儲存設定
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 p-3 shadow-xs">
+          <div class="font-bold text-sm text-slate-900 mb-2">修改紀錄（原始提交流程與教練調整歷程）</div>
+          <div id="auditLogList" class="space-y-1.5 text-xs"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="lessonModal" class="hidden fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl border border-slate-200 w-full max-w-md p-4 shadow-lg space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+        <h3 id="lessonModalTitle" class="font-bold text-sm text-slate-900">編輯課程</h3>
+        <button type="button" onclick="closeLessonModal()" class="text-slate-400 hover:text-slate-700 text-lg leading-none cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="editLessonId" />
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">學員姓名</label>
+        <input id="editLessonStudent" type="text" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">日期</label>
+          <input id="editLessonDate" type="date" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">時段</label>
+          <select id="editLessonSlot" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white"></select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">課程狀態</label>
+        <select id="editLessonStatus" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white">
+          <option value="confirmed">正式課程</option>
+          <option value="pending">待安排</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">備註</label>
+        <textarea id="editLessonNote" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"></textarea>
+      </div>
+      <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+        <button id="btnDeleteLesson" type="button" onclick="deleteEditingLesson()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold cursor-pointer">
+          取消／刪除課程
+        </button>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeLessonModal()" class="px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-xs cursor-pointer">
+            取消
+          </button>
+          <button type="button" onclick="saveEditingLesson()" class="px-4 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold cursor-pointer">
+            儲存變更
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PRESET_GAS_URL = 'https://script.google.com/macros/s/AKfycbztelbgR94Y2SahYwBmO-oYSEB3M6CTpb6PfXKW8L_UdSN0cbm_o8C0xfHGlRy_ASn1/exec';
+
+    const SLOT_KEYS = ['morning', 'afternoonA', 'afternoonB', 'evening'];
+    const WEEKDAYS_ZH = ['日', '一', '二', '三', '四', '五', '六'];
+
+    const STORAGE_KEYS = {
+      LESSONS: 'taiji_prod_lessons_v1',
+      LOGS: 'taiji_prod_logs_v1',
+      SETTINGS: 'taiji_prod_settings_v1',
+      REMEMBERED_NAME: 'taiji_prod_student_name_v1',
+      TEACHER_AUTH: 'taiji_prod_teacher_authed_v1'
+    };
+
+    const DEFAULT_SETTINGS = {
+      pin: '8888',
+      slots: {
+        morning: { label: '早', time: '10:00-12:00' },
+        afternoonA: { label: 'A', time: '13:30-15:30' },
+        afternoonB: { label: 'B', time: '16:00-18:00' },
+        evening: { label: '晚', time: '18:30-20:30' }
+      },
+      gasUrl: PRESET_GAS_URL.startsWith('http') ? PRESET_GAS_URL : ''
+    };
+
+    function normalizeSlotKey(raw) {
+      if (SLOT_KEYS.includes(raw)) return raw;
+      if (raw === '早上' || raw === '早') return 'morning';
+      if (raw === '下午A' || raw === 'A') return 'afternoonA';
+      if (raw === '下午B' || raw === 'B') return 'afternoonB';
+      if (raw === '晚上' || raw === '晚') return 'evening';
+      return 'morning';
+    }
+
+    function getSlotLabel(slotKey) {
+      const k = normalizeSlotKey(slotKey);
+      return (settings.slots[k] && settings.slots[k].label) || DEFAULT_SETTINGS.slots[k].label;
+    }
+
+    function getSlotTime(slotKey) {
+      const k = normalizeSlotKey(slotKey);
+      return (settings.slots[k] && settings.slots[k].time) || DEFAULT_SETTINGS.slots[k].time;
+    }
+
+    let settings = loadSettings();
+    let lessons = loadLessons();
+    let auditLogs = loadLogs();
+
+    const now = new Date();
+    let studentYear = now.getFullYear();
+    let studentMonth = now.getMonth();
+    let studentSelectedKeys = new Set();
+
+    let teacherYear = now.getFullYear();
+    let teacherMonth = now.getMonth();
+    let activeSelectedDateStr = formatDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+    let teacherAuthed = sessionStorage.getItem(STORAGE_KEYS.TEACHER_AUTH) === '1';
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+        const parsed = JSON.parse(raw);
+        const mergedSlots = {};
+        SLOT_KEYS.forEach(k => {
+          const fromParsed = (parsed.slots && parsed.slots[k]) || {};
+          mergedSlots[k] = {
+            label: fromParsed.label !== undefined ? fromParsed.label : DEFAULT_SETTINGS.slots[k].label,
+            time: fromParsed.time !== undefined ? fromParsed.time : DEFAULT_SETTINGS.slots[k].time
+          };
+        });
+        return {
+          pin: parsed.pin || DEFAULT_SETTINGS.pin,
+          slots: mergedSlots,
+          gasUrl: parsed.gasUrl || DEFAULT_SETTINGS.gasUrl
+        };
+      } catch (_) {
+        return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+      }
+    }
+
+    function loadLessons() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.LESSONS);
+        const arr = raw ? JSON.parse(raw) : [];
+        return arr.map(item => Object.assign({}, item, { slot: normalizeSlotKey(item.slot) }));
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function loadLogs() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.LOGS);
+        return raw ? JSON.parse(raw) : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function persistLocalOnly() {
+      localStorage.setItem(STORAGE_KEYS.LESSONS, JSON.stringify(lessons));
+      localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(auditLogs));
+      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+    }
+
+    async function persistTeacherFullState() {
+      persistLocalOnly();
+      if (!settings.gasUrl) return;
+      const statusEl = document.getElementById('cloudStatusText');
+      try {
+        statusEl.textContent = '同步中...';
+        await fetch(settings.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            mode: 'overwrite_all',
+            lessons,
+            auditLogs,
+            updatedAt: new Date().toISOString()
+          })
+        });
+        statusEl.textContent = `已同步至試算表（${new Date().toLocaleTimeString('zh-TW', { hour12: false })}）`;
+      } catch (_) {
+        statusEl.textContent = '雲端同步失敗，已暫存於本機';
+      }
+    }
+
+    async function pullFromCloud(manual) {
+      if (!settings.gasUrl) return;
+      const statusEl = document.getElementById('cloudStatusText');
+      try {
+        if (manual) statusEl.textContent = '讀取最新資料中...';
+        const res = await fetch(settings.gasUrl + '?t=' + Date.now(), { method: 'GET' });
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.lessons)) {
+            lessons = data.lessons.map(item => Object.assign({}, item, { slot: normalizeSlotKey(item.slot) }));
+            localStorage.setItem(STORAGE_KEYS.LESSONS, JSON.stringify(lessons));
+          }
+          if (Array.isArray(data.auditLogs)) {
+            auditLogs = data.auditLogs;
+            localStorage.setItem(STORAGE_KEYS.LOGS, JSON.stringify(auditLogs));
+          }
+          statusEl.textContent = `已與試算表同步（${new Date().toLocaleTimeString('zh-TW', { hour12: false })}）`;
+          if (teacherAuthed) refreshTeacherUI();
+        }
+      } catch (_) {
+        statusEl.textContent = '雲端連線不穩，顯示本機快取';
+      }
+    }
+
+    function addAuditLog(actor, action, detail) {
+      const entry = {
+        id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        timestamp: new Date().toLocaleString('zh-TW', { hour12: false }),
+        actor,
+        action,
+        detail
+      };
+      auditLogs.unshift(entry);
+      if (auditLogs.length > 500) {
+        auditLogs = auditLogs.slice(0, 500);
+      }
+      return entry;
+    }
+
+    function formatDateStr(year, monthIndex, day) {
+      const m = String(monthIndex + 1).padStart(2, '0');
+      const d = String(day).padStart(2, '0');
+      return `${year}-${m}-${d}`;
+    }
+
+    function formatMonthLabel(year, monthIndex) {
+      return `${year}年${monthIndex + 1}月`;
+    }
+
+    function getWeekdayLabel(dateStr) {
+      const parts = dateStr.split('-').map(Number);
+      const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+      return `週${WEEKDAYS_ZH[dt.getDay()]}`;
+    }
+
+    function getConflictMap() {
+      const slotBuckets = {};
+      lessons.forEach(item => {
+        const k = normalizeSlotKey(item.slot);
+        const key = `${item.date}|${k}`;
+        if (!slotBuckets[key]) slotBuckets[key] = new Set();
+        slotBuckets[key].add(item.studentName.trim());
+      });
+      const conflictSet = new Set();
+      Object.keys(slotBuckets).forEach(key => {
+        if (slotBuckets[key].size > 1) {
+          conflictSet.add(key);
+        }
+      });
+      return conflictSet;
+    }
+
+    function initRouter() {
+      const params = new URLSearchParams(window.location.search);
+      const role = params.get('role');
+      const savedName = localStorage.getItem(STORAGE_KEYS.REMEMBERED_NAME);
+      if (savedName) {
+        document.getElementById('studentNameInput').value = savedName;
+      }
+      updateRememberedNameButton();
+      renderSlotLegend();
+      updateSlotSelectOptions();
+      updateCloudBanner();
+
+      if (settings.gasUrl) {
+        pullFromCloud(false);
+      }
+
+      if (role === 'teacher') {
+        switchToTeacherView();
+      } else {
+        switchToStudentView();
+      }
+    }
+
+    function updateSlotSelectOptions() {
+      const sel = document.getElementById('editLessonSlot');
+      if (!sel) return;
+      sel.innerHTML = SLOT_KEYS.map(k =>
+        `<option value="${k}">${escapeHtml(getSlotLabel(k))}（${escapeHtml(getSlotTime(k))}）</option>`
+      ).join('');
+    }
+
+    function switchToStudentView() {
+      document.getElementById('studentSection').classList.remove('hidden');
+      document.getElementById('teacherAuthSection').classList.add('hidden');
+      document.getElementById('teacherDashboardSection').classList.add('hidden');
+      document.getElementById('btnTeacherLogout').classList.add('hidden');
+      document.getElementById('modeBadge').textContent = '學員填寫';
+      document.getElementById('modeBadge').className = 'text-[11px] px-2 py-0.5 rounded bg-teal-600 text-white font-medium';
+      renderStudentCalendar();
+    }
+
+    function switchToTeacherView() {
+      document.getElementById('studentSection').classList.add('hidden');
+      document.getElementById('modeBadge').textContent = '教師後台';
+      document.getElementById('modeBadge').className = 'text-[11px] px-2 py-0.5 rounded bg-amber-600 text-white font-medium';
+
+      if (!teacherAuthed) {
+        document.getElementById('teacherAuthSection').classList.remove('hidden');
+        document.getElementById('teacherDashboardSection').classList.add('hidden');
+        document.getElementById('btnTeacherLogout').classList.add('hidden');
+        document.getElementById('teacherPinError').textContent = '';
+        document.getElementById('teacherPinInput').value = '';
+        setTimeout(() => document.getElementById('teacherPinInput').focus(), 50);
+      } else {
+        showAuthenticatedTeacherDashboard();
+      }
+    }
+
+    function verifyTeacherPin() {
+      const input = document.getElementById('teacherPinInput').value.trim();
+      if (input === settings.pin) {
+        teacherAuthed = true;
+        sessionStorage.setItem(STORAGE_KEYS.TEACHER_AUTH, '1');
+        document.getElementById('teacherPinError').textContent = '';
+        showAuthenticatedTeacherDashboard();
+      } else {
+        document.getElementById('teacherPinError').textContent = 'PIN 碼錯誤';
+      }
+    }
+
+    function logoutTeacher() {
+      teacherAuthed = false;
+      sessionStorage.removeItem(STORAGE_KEYS.TEACHER_AUTH);
+      switchToStudentView();
+    }
+
+    function showAuthenticatedTeacherDashboard() {
+      document.getElementById('teacherAuthSection').classList.add('hidden');
+      document.getElementById('teacherDashboardSection').classList.remove('hidden');
+      document.getElementById('btnTeacherLogout').classList.remove('hidden');
+      if (settings.gasUrl) {
+        pullFromCloud(true);
+      }
+      refreshTeacherUI();
+    }
+
+    function onStudentNameChange() {
+      updateRememberedNameButton();
+    }
+
+    function updateRememberedNameButton() {
+      const saved = localStorage.getItem(STORAGE_KEYS.REMEMBERED_NAME);
+      const btn = document.getElementById('btnClearRememberedName');
+      if (saved) {
+        btn.classList.remove('hidden');
+      } else {
+        btn.classList.add('hidden');
+      }
+    }
+
+    function clearRememberedName() {
+      localStorage.removeItem(STORAGE_KEYS.REMEMBERED_NAME);
+      document.getElementById('studentNameInput').value = '';
+      updateRememberedNameButton();
+    }
+
+    function renderSlotLegend() {
+      const bar = document.getElementById('slotLegendBar');
+      bar.innerHTML = SLOT_KEYS.map(k =>
+        `<div class="truncate"><strong class="text-slate-900">${escapeHtml(getSlotLabel(k))}</strong>：${escapeHtml(getSlotTime(k))}</div>`
+      ).join('');
+    }
+
+    function changeStudentMonth(delta) {
+      const d = new Date(studentYear, studentMonth + delta, 1);
+      studentYear = d.getFullYear();
+      studentMonth = d.getMonth();
+      renderStudentCalendar();
+    }
+
+    function toggleStudentSlot(dateStr, slotKey) {
+      const normKey = normalizeSlotKey(slotKey);
+      const key = `${dateStr}|${normKey}`;
+      if (studentSelectedKeys.has(key)) {
+        studentSelectedKeys.delete(key);
+      } else {
+        studentSelectedKeys.add(key);
+      }
+      renderStudentCalendar();
+    }
+
+    function clearStudentSelection() {
+      studentSelectedKeys.clear();
+      renderStudentCalendar();
+    }
+
+    function renderStudentCalendar() {
+      document.getElementById('studentMonthLabel').textContent = formatMonthLabel(studentYear, studentMonth);
+      const grid = document.getElementById('studentCalendarGrid');
+      grid.innerHTML = '';
+
+      const firstDayOfWeek = new Date(studentYear, studentMonth, 1).getDay();
+      const daysInMonth = new Date(studentYear, studentMonth + 1, 0).getDate();
+      const totalCells = Math.ceil((firstDayOfWeek + daysInMonth) / 7) * 7;
+      const numRows = totalCells / 7;
+
+      for (let i = 0; i < totalCells; i++) {
+        const day = i - firstDayOfWeek + 1;
+        if (day < 1 || day > daysInMonth) {
+          const blank = document.createElement('div');
+          blank.className = 'rounded border border-slate-100 bg-slate-50/50';
+          grid.appendChild(blank);
+          continue;
+        }
+
+        const dateStr = formatDateStr(studentYear, studentMonth, day);
+        const dayOfWeek = i % 7;
+        const cell = document.createElement('div');
+        cell.className = 'rounded border border-slate-200 bg-white p-0.5 sm:p-1 flex flex-col gap-0.5 min-w-0';
+
+        const numColor = dayOfWeek === 0 ? 'text-rose-600' : (dayOfWeek === 6 ? 'text-sky-700' : 'text-slate-800');
+        const header = document.createElement('div');
+        header.className = `text-[10px] sm:text-xs font-bold px-0.5 leading-none ${numColor}`;
+        header.textContent = day;
+        cell.appendChild(header);
+
+        const stack = document.createElement('div');
+        stack.className = 'flex flex-col gap-0.5';
+
+        SLOT_KEYS.forEach(slotKey => {
+          const key = `${dateStr}|${slotKey}`;
+          const isSelected = studentSelectedKeys.has(key);
+          const label = getSlotLabel(slotKey);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.onclick = () => toggleStudentSlot(dateStr, slotKey);
+          btn.className = `w-full text-center px-0.5 py-0.5 rounded border text-[10px] sm:text-xs leading-tight font-semibold transition cursor-pointer ${
+            isSelected ? 'slot-selected-student' : 'slot-empty'
+          }`;
+          btn.textContent = label;
+          stack.appendChild(btn);
+        });
+
+        cell.appendChild(stack);
+        grid.appendChild(cell);
+      }
+
+      const rowHeight = numRows >= 6 ? '76px' : '88px';
+      grid.style.gridAutoRows = rowHeight;
+      renderStudentSummary();
+    }
+
+    function renderStudentSummary() {
+      const sorted = Array.from(studentSelectedKeys).sort();
+      document.getElementById('studentSelectedCount').textContent = `已選 ${sorted.length} 堂`;
+      const summary = document.getElementById('studentSelectionSummary');
+
+      if (sorted.length === 0) {
+        summary.className = 'min-h-[32px] rounded-lg bg-slate-50 border border-slate-200 px-2 py-1.5 text-xs text-slate-500 flex flex-wrap gap-1 items-center';
+        summary.textContent = '尚未勾選任何日期與時段';
+        return;
+      }
+
+      summary.className = 'min-h-[32px] rounded-lg bg-teal-50/50 border border-teal-200 px-2 py-1.5 text-xs flex flex-wrap gap-1 items-center';
+      summary.innerHTML = sorted.map(key => {
+        const [dateStr, slotKey] = key.split('|');
+        const wd = getWeekdayLabel(dateStr);
+        const label = getSlotLabel(slotKey);
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-700 text-white font-medium">
+          ${dateStr.slice(5)} (${wd}) ${escapeHtml(label)}
+          <button type="button" onclick="toggleStudentSlot('${dateStr}', '${slotKey}')" class="hover:text-teal-200 ml-0.5 cursor-pointer">&times;</button>
+        </span>`;
+      }).join('');
+    }
+
+    async function submitStudentSchedule() {
+      const nameInput = document.getElementById('studentNameInput');
+      const noteInput = document.getElementById('studentNoteInput');
+      const feedback = document.getElementById('studentSubmitFeedback');
+      const submitBtn = document.getElementById('btnSubmitStudent');
+      const name = nameInput.value.trim();
+      const note = noteInput.value.trim();
+
+      if (!name) {
+        feedback.className = 'text-xs font-medium text-rose-600';
+        feedback.textContent = '請先輸入姓名';
+        nameInput.focus();
+        return;
+      }
+
+      const sortedKeys = Array.from(studentSelectedKeys).sort();
+      if (sortedKeys.length === 0) {
+        feedback.className = 'text-xs font-medium text-rose-600';
+        feedback.textContent = '請至少勾選一個日期與時段';
+        return;
+      }
+
+      localStorage.setItem(STORAGE_KEYS.REMEMBERED_NAME, name);
+      updateRememberedNameButton();
+
+      const newLessons = [];
+      const createdLabels = [];
+      sortedKeys.forEach(key => {
+        const [dateStr, slotKey] = key.split('|');
+        const item = {
+          id: 'les_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          studentName: name,
+          date: dateStr,
+          slot: slotKey,
+          status: 'pending',
+          note: note,
+          submittedAt: new Date().toISOString()
+        };
+        lessons.push(item);
+        newLessons.push(item);
+        createdLabels.push(`${dateStr} ${getSlotLabel(slotKey)}`);
+      });
+
+      const logEntry = addAuditLog(
+        `學員：${name}`,
+        '提交待安排課程',
+        `${createdLabels.join('、')}${note ? `｜備註：${note}` : ''}`
+      );
+
+      persistLocalOnly();
+
+      if (settings.gasUrl) {
+        submitBtn.disabled = true;
+        feedback.className = 'text-xs font-medium text-slate-600';
+        feedback.textContent = '正在送出排課申請...';
+        try {
+          await fetch(settings.gasUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              mode: 'append_student',
+              newLessons,
+              newLogs: [logEntry]
+            })
+          });
+        } catch (_) {}
+        submitBtn.disabled = false;
+      }
+
+      studentSelectedKeys.clear();
+      noteInput.value = '';
+      renderStudentCalendar();
+      if (teacherAuthed) {
+        refreshTeacherUI();
+      }
+
+      feedback.className = 'text-xs font-medium text-teal-700';
+      feedback.textContent = `已送出 ${createdLabels.length} 筆「待安排」課程，等待教師確認。`;
+    }
+
+    function switchTeacherTab(tabName) {
+      const tabs = ['master', 'student', 'pending', 'logs'];
+      tabs.forEach(t => {
+        document.getElementById(`teacherTab${t.charAt(0).toUpperCase() + t.slice(1)}`).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById(`tab${t.charAt(0).toUpperCase() + t.slice(1)}`);
+        if (t === tabName) {
+          btn.className = btn.className.replace('bg-slate-100 text-slate-700 hover:bg-slate-200', 'bg-slate-900 text-white');
+        } else {
+          btn.className = btn.className.replace('bg-slate-900 text-white', 'bg-slate-100 text-slate-700 hover:bg-slate-200');
+        }
+      });
+
+      if (tabName === 'master') renderMasterCalendar();
+      if (tabName === 'student') populateTeacherStudentDropdown(true);
+      if (tabName === 'pending') renderPendingList();
+      if (tabName === 'logs') renderLogsAndSettings();
+    }
+
+    function changeTeacherMonth(delta) {
+      const d = new Date(teacherYear, teacherMonth + delta, 1);
+      teacherYear = d.getFullYear();
+      teacherMonth = d.getMonth();
+      activeSelectedDateStr = formatDateStr(teacherYear, teacherMonth, 1);
+      refreshTeacherUI();
+    }
+
+    function refreshTeacherUI() {
+      const pendingCount = lessons.filter(l => l.status === 'pending').length;
+      document.getElementById('pendingCountBadge').textContent = pendingCount;
+      renderMasterCalendar();
+      renderSelectedDayDetail(activeSelectedDateStr);
+      populateTeacherStudentDropdown(false);
+      renderTeacherStudentView();
+      renderPendingList();
+      renderLogsAndSettings();
+    }
+
+    function getSlotStatusClass(itemsInSlot, isConflict) {
+      if (isConflict) return 'slot-conflict';
+      if (!itemsInSlot || itemsInSlot.length === 0) return 'slot-empty';
+      const hasPending = itemsInSlot.some(i => i.status === 'pending');
+      return hasPending ? 'slot-pending' : 'slot-confirmed';
+    }
+
+    function renderMasterCalendar() {
+      document.getElementById('teacherMonthLabel').textContent = formatMonthLabel(teacherYear, teacherMonth);
+      const grid = document.getElementById('masterCalendarGrid');
+      grid.innerHTML = '';
+
+      const conflictSet = getConflictMap();
+      const firstDayOfWeek = new Date(teacherYear, teacherMonth, 1).getDay();
+      const daysInMonth = new Date(teacherYear, teacherMonth + 1, 0).getDate();
+      const totalCells = Math.ceil((firstDayOfWeek + daysInMonth) / 7) * 7;
+      const numRows = totalCells / 7;
+
+      for (let i = 0; i < totalCells; i++) {
+        const day = i - firstDayOfWeek + 1;
+        if (day < 1 || day > daysInMonth) {
+          const blank = document.createElement('div');
+          blank.className = 'rounded border border-slate-100 bg-slate-50/50';
+          grid.appendChild(blank);
+          continue;
+        }
+
+        const dateStr = formatDateStr(teacherYear, teacherMonth, day);
+        const dayOfWeek = i % 7;
+        const isSelectedDay = dateStr === activeSelectedDateStr;
+
+        const cell = document.createElement('div');
+        cell.onclick = () => selectMasterDay(dateStr);
+        cell.className = `rounded border p-0.5 sm:p-1 flex flex-col gap-0.5 cursor-pointer transition min-w-0 ${
+          isSelectedDay ? 'border-slate-900 ring-2 ring-slate-900/20 bg-slate-50/40' : 'border-slate-200 bg-white hover:border-slate-300'
+        }`;
+
+        const numColor = dayOfWeek === 0 ? 'text-rose-600' : (dayOfWeek === 6 ? 'text-sky-700' : 'text-slate-800');
+        const header = document.createElement('div');
+        header.className = `text-[10px] sm:text-xs font-bold px-0.5 leading-none ${numColor}`;
+        header.textContent = day;
+        cell.appendChild(header);
+
+        const stack = document.createElement('div');
+        stack.className = 'flex flex-col gap-0.5';
+
+        SLOT_KEYS.forEach(slotKey => {
+          const items = lessons.filter(l => l.date === dateStr && normalizeSlotKey(l.slot) === slotKey);
+          const isConflict = conflictSet.has(`${dateStr}|${slotKey}`);
+          const cls = getSlotStatusClass(items, isConflict);
+          const label = getSlotLabel(slotKey);
+
+          const row = document.createElement('div');
+          row.className = `w-full px-1 py-0.5 rounded border text-[10px] sm:text-[11px] leading-tight truncate ${cls}`;
+          if (items.length === 0) {
+            row.textContent = label;
+          } else {
+            const names = items.map(i => i.studentName).join('、');
+            row.textContent = `${label}:${names}`;
+            row.title = `${dateStr} ${label} - ${names}`;
+          }
+          stack.appendChild(row);
+        });
+
+        cell.appendChild(stack);
+        grid.appendChild(cell);
+      }
+
+      grid.style.gridAutoRows = numRows >= 6 ? '78px' : '90px';
+    }
+
+    function selectMasterDay(dateStr) {
+      activeSelectedDateStr = dateStr;
+      renderMasterCalendar();
+      renderSelectedDayDetail(dateStr);
+    }
+
+    function renderSelectedDayDetail(dateStr) {
+      const titleEl = document.getElementById('selectedDayTitle');
+      const addBtn = document.getElementById('btnAddOnSelectedDay');
+      const container = document.getElementById('selectedDaySlotsContainer');
+
+      if (!dateStr) {
+        titleEl.textContent = '請點選上方月曆中的任一天查看四時段詳情';
+        addBtn.classList.add('hidden');
+        container.innerHTML = '';
+        return;
+      }
+
+      titleEl.textContent = `${dateStr}（${getWeekdayLabel(dateStr)}）四時段詳情`;
+      addBtn.classList.remove('hidden');
+
+      const conflictSet = getConflictMap();
+      container.innerHTML = SLOT_KEYS.map(slotKey => {
+        const items = lessons.filter(l => l.date === dateStr && normalizeSlotKey(l.slot) === slotKey);
+        const isConflict = conflictSet.has(`${dateStr}|${slotKey}`);
+        const label = getSlotLabel(slotKey);
+        const timeStr = getSlotTime(slotKey);
+
+        const cardsHtml = items.length === 0
+          ? `<div class="text-xs text-slate-400 py-1.5">無排課</div>`
+          : items.map(item => {
+              const badge = item.status === 'confirmed'
+                ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-semibold">正式</span>'
+                : '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold">待安排</span>';
+
+              const approveBtn = item.status === 'pending'
+                ? `<button type="button" onclick="confirmPendingLesson('${item.id}')" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium cursor-pointer">確認</button>`
+                : '';
+
+              return `
+                <div class="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <button type="button" onclick="jumpToStudentSchedule('${escapeAttr(item.studentName)}')" class="font-bold text-xs text-teal-800 hover:underline text-left cursor-pointer">
+                      ${escapeHtml(item.studentName)}
+                    </button>
+                    ${badge}
+                  </div>
+                  ${item.note ? `<div class="text-[11px] text-slate-600 bg-slate-50 rounded px-1.5 py-1">${escapeHtml(item.note)}</div>` : ''}
+                  <div class="flex items-center justify-end gap-1">
+                    ${approveBtn}
+                    <button type="button" onclick="openEditLessonModal('${item.id}')" class="px-2 py-0.5 rounded border border-slate-300 hover:bg-slate-100 text-[11px] text-slate-700 cursor-pointer">編輯</button>
+                    <button type="button" onclick="removeLessonById('${item.id}')" class="px-2 py-0.5 rounded border border-rose-200 hover:bg-rose-50 text-[11px] text-rose-700 cursor-pointer">取消</button>
+                  </div>
+                </div>
+              `;
+            }).join('');
+
+        const borderTone = isConflict ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-slate-50/50';
+        const conflictTag = isConflict ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-rose-600 text-white font-semibold">衝堂</span>' : '';
+
+        return `
+          <div class="rounded-lg border ${borderTone} p-2 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between border-b border-slate-200/70 pb-1">
+              <div>
+                <div class="font-bold text-xs text-slate-800">${escapeHtml(label)}</div>
+                <div class="text-[10px] text-slate-500">${escapeHtml(timeStr)}</div>
+              </div>
+              <div class="flex items-center gap-1">
+                ${conflictTag}
+                <button type="button" onclick="openAddLessonModal('${dateStr}', '${slotKey}')" class="text-[11px] px-1.5 py-0.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 cursor-pointer">+新增</button>
+              </div>
+            </div>
+            <div class="space-y-1.5">${cardsHtml}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function getAllStudentNames() {
+      const set = new Set();
+      lessons.forEach(l => {
+        if (l.studentName && l.studentName.trim()) {
+          set.add(l.studentName.trim());
+        }
+      });
+      return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    }
+
+    function populateTeacherStudentDropdown(resetIfNeeded) {
+      const select = document.getElementById('teacherStudentSelect');
+      const keyword = (document.getElementById('teacherStudentSearch').value || '').trim().toLowerCase();
+      const prevValue = select.value;
+      const names = getAllStudentNames().filter(n => !keyword || n.toLowerCase().includes(keyword));
+
+      if (names.length === 0) {
+        select.innerHTML = `<option value="">尚無學員資料</option>`;
+        return;
+      }
+
+      select.innerHTML = names.map(n => `<option value="${escapeAttr(n)}">${escapeHtml(n)}</option>`).join('');
+      if (prevValue && names.includes(prevValue)) {
+        select.value = prevValue;
+      } else if (resetIfNeeded || !select.value) {
+        select.value = names[0];
+      }
+    }
+
+    function filterTeacherStudentDropdown() {
+      populateTeacherStudentDropdown(true);
+      renderTeacherStudentView();
+    }
+
+    function jumpToStudentSchedule(studentName) {
+      switchTeacherTab('student');
+      document.getElementById('teacherStudentSearch').value = '';
+      populateTeacherStudentDropdown(false);
+      const select = document.getElementById('teacherStudentSelect');
+      if (Array.from(select.options).some(o => o.value === studentName)) {
+        select.value = studentName;
+      }
+      renderTeacherStudentView();
+    }
+
+    function renderTeacherStudentView() {
+      const studentName = document.getElementById('teacherStudentSelect').value;
+      const grid = document.getElementById('teacherStudentCalendarGrid');
+      const listEl = document.getElementById('teacherStudentLessonList');
+      const statsEl = document.getElementById('teacherStudentStats');
+
+      grid.innerHTML = '';
+      const firstDayOfWeek = new Date(teacherYear, teacherMonth, 1).getDay();
+      const daysInMonth = new Date(teacherYear, teacherMonth + 1, 0).getDate();
+      const totalCells = Math.ceil((firstDayOfWeek + daysInMonth) / 7) * 7;
+      const numRows = totalCells / 7;
+
+      if (!studentName) {
+        statsEl.textContent = '';
+        listEl.innerHTML = '<div class="text-slate-400">目前尚無學員排課紀錄</div>';
+        for (let i = 0; i < totalCells; i++) {
+          const day = i - firstDayOfWeek + 1;
+          if (day < 1 || day > daysInMonth) {
+            const blank = document.createElement('div');
+            blank.className = 'rounded border border-slate-100 bg-slate-50/50';
+            grid.appendChild(blank);
+            continue;
+          }
+          const dayOfWeek = i % 7;
+          const cell = document.createElement('div');
+          cell.className = 'rounded border border-slate-200 bg-white p-0.5 sm:p-1 flex flex-col gap-0.5';
+          const numColor = dayOfWeek === 0 ? 'text-rose-600' : (dayOfWeek === 6 ? 'text-sky-700' : 'text-slate-800');
+          cell.innerHTML = `<div class="text-[10px] sm:text-xs font-bold px-0.5 leading-none ${numColor}">${day}</div>` +
+            SLOT_KEYS.map(k => `<div class="w-full text-center px-0.5 py-0.5 rounded border slot-empty text-[10px] sm:text-xs leading-tight">${escapeHtml(getSlotLabel(k))}</div>`).join('');
+          grid.appendChild(cell);
+        }
+        grid.style.gridAutoRows = numRows >= 6 ? '76px' : '88px';
+        return;
+      }
+
+      const monthPrefix = `${teacherYear}-${String(teacherMonth + 1).padStart(2, '0')}`;
+      const studentMonthLessons = lessons
+        .filter(l => l.studentName === studentName && l.date.startsWith(monthPrefix))
+        .sort((a, b) => (a.date + normalizeSlotKey(a.slot)).localeCompare(b.date + normalizeSlotKey(b.slot)));
+
+      const confirmedCount = studentMonthLessons.filter(l => l.status === 'confirmed').length;
+      const pendingCount = studentMonthLessons.filter(l => l.status === 'pending').length;
+      statsEl.textContent = `${studentName} 本月：正式 ${confirmedCount} 堂／待安排 ${pendingCount} 堂`;
+
+      const conflictSet = getConflictMap();
+
+      for (let i = 0; i < totalCells; i++) {
+        const day = i - firstDayOfWeek + 1;
+        if (day < 1 || day > daysInMonth) {
+          const blank = document.createElement('div');
+          blank.className = 'rounded border border-slate-100 bg-slate-50/50';
+          grid.appendChild(blank);
+          continue;
+        }
+
+        const dateStr = formatDateStr(teacherYear, teacherMonth, day);
+        const dayOfWeek = i % 7;
+        const cell = document.createElement('div');
+        cell.className = 'rounded border border-slate-200 bg-white p-0.5 sm:p-1 flex flex-col gap-0.5 min-w-0';
+
+        const numColor = dayOfWeek === 0 ? 'text-rose-600' : (dayOfWeek === 6 ? 'text-sky-700' : 'text-slate-800');
+        const header = document.createElement('div');
+        header.className = `text-[10px] sm:text-xs font-bold px-0.5 leading-none ${numColor}`;
+        header.textContent = day;
+        cell.appendChild(header);
+
+        const stack = document.createElement('div');
+        stack.className = 'flex flex-col gap-0.5';
+
+        SLOT_KEYS.forEach(slotKey => {
+          const match = studentMonthLessons.find(l => l.date === dateStr && normalizeSlotKey(l.slot) === slotKey);
+          const isConflict = match && conflictSet.has(`${dateStr}|${slotKey}`);
+          const cls = match
+            ? (isConflict ? 'slot-conflict font-semibold' : (match.status === 'confirmed' ? 'slot-confirmed font-semibold' : 'slot-pending font-semibold'))
+            : 'slot-empty';
+          const label = getSlotLabel(slotKey);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `w-full text-center px-0.5 py-0.5 rounded border text-[10px] sm:text-xs leading-tight truncate cursor-pointer ${cls}`;
+          btn.textContent = match ? `${label}·${match.status === 'confirmed' ? '正' : '待'}` : label;
+          btn.onclick = () => {
+            if (match) {
+              openEditLessonModal(match.id);
+            } else {
+              openAddLessonModal(dateStr, slotKey, studentName);
+            }
+          };
+          stack.appendChild(btn);
+        });
+
+        cell.appendChild(stack);
+        grid.appendChild(cell);
+      }
+
+      grid.style.gridAutoRows = numRows >= 6 ? '76px' : '88px';
+
+      if (studentMonthLessons.length === 0) {
+        listEl.innerHTML = `<div class="text-slate-400">${studentName} 在 ${formatMonthLabel(teacherYear, teacherMonth)} 尚無排課</div>`;
+      } else {
+        listEl.innerHTML = studentMonthLessons.map(item => {
+          const k = normalizeSlotKey(item.slot);
+          const isConflict = conflictSet.has(`${item.date}|${k}`);
+          const statusLabel = isConflict
+            ? '<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-semibold">衝堂異常</span>'
+            : (item.status === 'confirmed'
+              ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">正式課程</span>'
+              : '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">待安排</span>');
+          return `
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-slate-900">${item.date}（${getWeekdayLabel(item.date)}）</span>
+                <span class="font-semibold text-teal-800">${escapeHtml(getSlotLabel(k))}（${escapeHtml(getSlotTime(k))}）</span>
+                ${statusLabel}
+                ${item.note ? `<span class="text-slate-600">｜備註：${escapeHtml(item.note)}</span>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5">
+                ${item.status === 'pending' ? `<button type="button" onclick="confirmPendingLesson('${item.id}')" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer">確認</button>` : ''}
+                <button type="button" onclick="openEditLessonModal('${item.id}')" class="px-2 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 cursor-pointer">編輯</button>
+                <button type="button" onclick="removeLessonById('${item.id}')" class="px-2 py-0.5 rounded border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 cursor-pointer">取消</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderPendingList() {
+      const container = document.getElementById('pendingListContainer');
+      const pendingItems = lessons
+        .filter(l => l.status === 'pending')
+        .sort((a, b) => (a.date + normalizeSlotKey(a.slot)).localeCompare(b.date + normalizeSlotKey(b.slot)));
+
+      if (pendingItems.length === 0) {
+        container.innerHTML = '<div class="bg-white rounded-xl border border-slate-200 p-6 text-center text-sm text-slate-400">目前沒有待安排的課程</div>';
+        return;
+      }
+
+      const conflictSet = getConflictMap();
+      container.innerHTML = pendingItems.map(item => {
+        const k = normalizeSlotKey(item.slot);
+        const isConflict = conflictSet.has(`${item.date}|${k}`);
+        return `
+          <div class="bg-white rounded-xl border ${isConflict ? 'border-rose-300' : 'border-amber-200'} p-3 shadow-xs flex flex-wrap items-center justify-between gap-2">
+            <div class="space-y-0.5">
+              <div class="flex flex-wrap items-center gap-2 text-sm">
+                <span class="font-bold text-slate-900">${escapeHtml(item.studentName)}</span>
+                <span class="text-slate-700 font-medium">${item.date}（${getWeekdayLabel(item.date)}）</span>
+                <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-xs font-semibold">${escapeHtml(getSlotLabel(k))}（${escapeHtml(getSlotTime(k))}）</span>
+                ${isConflict ? '<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-semibold">同日同時段衝堂</span>' : ''}
+              </div>
+              ${item.note ? `<div class="text-xs text-slate-600">備註：${escapeHtml(item.note)}</div>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5 text-xs">
+              <button type="button" onclick="confirmPendingLesson('${item.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer">轉為正式</button>
+              <button type="button" onclick="openEditLessonModal('${item.id}')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 cursor-pointer">調整／改期</button>
+              <button type="button" onclick="removeLessonById('${item.id}')" class="px-2.5 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 cursor-pointer">退回／取消</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function confirmPendingLesson(id) {
+      const target = lessons.find(l => l.id === id);
+      if (!target) return;
+      target.status = 'confirmed';
+      addAuditLog('教師後台', '確認為正式課程', `${target.studentName}｜${target.date} ${getSlotLabel(target.slot)}`);
+      persistTeacherFullState();
+      refreshTeacherUI();
+    }
+
+    function removeLessonById(id) {
+      const idx = lessons.findIndex(l => l.id === id);
+      if (idx === -1) return;
+      const removed = lessons[idx];
+      lessons.splice(idx, 1);
+      addAuditLog('教師後台', '取消／刪除課程', `${removed.studentName}｜${removed.date} ${getSlotLabel(removed.slot)}（原狀態：${removed.status === 'confirmed' ? '正式' : '待安排'}）`);
+      persistTeacherFullState();
+      refreshTeacherUI();
+    }
+
+    function openAddLessonModal(dateStr = '', slotKey = 'morning', studentName = '') {
+      updateSlotSelectOptions();
+      document.getElementById('lessonModalTitle').textContent = '新增課程';
+      document.getElementById('editLessonId').value = '';
+      document.getElementById('editLessonStudent').value = studentName;
+      document.getElementById('editLessonDate').value = dateStr || activeSelectedDateStr || formatDateStr(teacherYear, teacherMonth, 1);
+      document.getElementById('editLessonSlot').value = normalizeSlotKey(slotKey);
+      document.getElementById('editLessonStatus').value = 'confirmed';
+      document.getElementById('editLessonNote').value = '';
+      document.getElementById('btnDeleteLesson').classList.add('hidden');
+      document.getElementById('lessonModal').classList.remove('hidden');
+    }
+
+    function openEditLessonModal(id) {
+      const item = lessons.find(l => l.id === id);
+      if (!item) return;
+      updateSlotSelectOptions();
+      document.getElementById('lessonModalTitle').textContent = '修改課程';
+      document.getElementById('editLessonId').value = item.id;
+      document.getElementById('editLessonStudent').value = item.studentName;
+      document.getElementById('editLessonDate').value = item.date;
+      document.getElementById('editLessonSlot').value = normalizeSlotKey(item.slot);
+      document.getElementById('editLessonStatus').value = item.status;
+      document.getElementById('editLessonNote').value = item.note || '';
+      document.getElementById('btnDeleteLesson').classList.remove('hidden');
+      document.getElementById('lessonModal').classList.remove('hidden');
+    }
+
+    function closeLessonModal() {
+      document.getElementById('lessonModal').classList.add('hidden');
+    }
+
+    function saveEditingLesson() {
+      const id = document.getElementById('editLessonId').value;
+      const studentName = document.getElementById('editLessonStudent').value.trim();
+      const dateStr = document.getElementById('editLessonDate').value;
+      const slotKey = normalizeSlotKey(document.getElementById('editLessonSlot').value);
+      const status = document.getElementById('editLessonStatus').value;
+      const note = document.getElementById('editLessonNote').value.trim();
+
+      if (!studentName || !dateStr || !slotKey) return;
+
+      if (!id) {
+        const newItem = {
+          id: 'les_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          studentName,
+          date: dateStr,
+          slot: slotKey,
+          status,
+          note,
+          submittedAt: new Date().toISOString()
+        };
+        lessons.push(newItem);
+        addAuditLog('教師後台', '新增課程', `${studentName}｜${dateStr} ${getSlotLabel(slotKey)}（${status === 'confirmed' ? '正式' : '待安排'}）${note ? `｜備註：${note}` : ''}`);
+      } else {
+        const item = lessons.find(l => l.id === id);
+        if (!item) return;
+        const oldSlot = normalizeSlotKey(item.slot);
+        const beforeText = `${item.studentName}｜${item.date} ${getSlotLabel(oldSlot)}（${item.status === 'confirmed' ? '正式' : '待安排'}）${item.note ? `｜備註：${item.note}` : ''}`;
+        item.studentName = studentName;
+        item.date = dateStr;
+        item.slot = slotKey;
+        item.status = status;
+        item.note = note;
+        const afterText = `${item.studentName}｜${item.date} ${getSlotLabel(slotKey)}（${item.status === 'confirmed' ? '正式' : '待安排'}）${item.note ? `｜備註：${item.note}` : ''}`;
+        addAuditLog('教師後台', '修改課程', `原：${beforeText} → 新：${afterText}`);
+      }
+
+      persistTeacherFullState();
+      closeLessonModal();
+      refreshTeacherUI();
+    }
+
+    function deleteEditingLesson() {
+      const id = document.getElementById('editLessonId').value;
+      if (!id) return;
+      closeLessonModal();
+      removeLessonById(id);
+    }
+
+    function renderLogsAndSettings() {
+      document.getElementById('cfgLabelMorning').value = settings.slots.morning.label;
+      document.getElementById('cfgSlotMorning').value = settings.slots.morning.time;
+      document.getElementById('cfgLabelAfternoonA').value = settings.slots.afternoonA.label;
+      document.getElementById('cfgSlotAfternoonA').value = settings.slots.afternoonA.time;
+      document.getElementById('cfgLabelAfternoonB').value = settings.slots.afternoonB.label;
+      document.getElementById('cfgSlotAfternoonB').value = settings.slots.afternoonB.time;
+      document.getElementById('cfgLabelEvening').value = settings.slots.evening.label;
+      document.getElementById('cfgSlotEvening').value = settings.slots.evening.time;
+      document.getElementById('cfgNewPin').value = '';
+      document.getElementById('cfgGasUrl').value = settings.gasUrl || '';
+      document.getElementById('cfgSaveFeedback').textContent = '';
+
+      const logList = document.getElementById('auditLogList');
+      if (auditLogs.length === 0) {
+        logList.innerHTML = '<div class="text-slate-400">尚無修改紀錄</div>';
+        return;
+      }
+
+      logList.innerHTML = auditLogs.map(log => `
+        <div class="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 flex flex-col gap-0.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+            <span><strong class="text-slate-800">${escapeHtml(log.actor)}</strong>・<span class="font-semibold text-teal-800">${escapeHtml(log.action)}</span></span>
+            <span>${escapeHtml(log.timestamp)}</span>
+          </div>
+          <div class="text-xs text-slate-700">${escapeHtml(log.detail)}</div>
+        </div>
+      `).join('');
+    }
+
+    function saveSettings() {
+      settings.slots.morning = {
+        label: document.getElementById('cfgLabelMorning').value.trim() || '早',
+        time: document.getElementById('cfgSlotMorning').value.trim()
+      };
+      settings.slots.afternoonA = {
+        label: document.getElementById('cfgLabelAfternoonA').value.trim() || 'A',
+        time: document.getElementById('cfgSlotAfternoonA').value.trim()
+      };
+      settings.slots.afternoonB = {
+        label: document.getElementById('cfgLabelAfternoonB').value.trim() || 'B',
+        time: document.getElementById('cfgSlotAfternoonB').value.trim()
+      };
+      settings.slots.evening = {
+        label: document.getElementById('cfgLabelEvening').value.trim() || '晚',
+        time: document.getElementById('cfgSlotEvening').value.trim()
+      };
+
+      const newPin = document.getElementById('cfgNewPin').value.trim();
+      if (newPin) {
+        settings.pin = newPin;
+      }
+
+      settings.gasUrl = document.getElementById('cfgGasUrl').value.trim();
+      addAuditLog('教師後台', '更新系統設定', '已儲存時段標籤與時間／PIN 碼／同步設定');
+      persistTeacherFullState();
+      renderSlotLegend();
+      updateSlotSelectOptions();
+      updateCloudBanner();
+      renderStudentCalendar();
+      renderLogsAndSettings();
+      document.getElementById('cfgSaveFeedback').textContent = '已儲存';
+    }
+
+    function exportBackupJson() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        lessons,
+        auditLogs,
+        slots: settings.slots
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `太極武道坊排課備份_${formatDateStr(now.getFullYear(), now.getMonth(), now.getDate())}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function updateCloudBanner() {
+      const banner = document.getElementById('cloudBanner');
+      if (settings.gasUrl) {
+        banner.classList.remove('hidden');
+        document.getElementById('cloudStatusText').textContent = '已連結雲端試算表';
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    initRouter();
+  </script>
+</body>
+</html>
