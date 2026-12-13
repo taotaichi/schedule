@@ -794,8 +794,7 @@
         grid.appendChild(cell);
       }
 
-      const rowHeight = numRows >= 6 ? '76px' : '88px';
-      grid.style.gridAutoRows = rowHeight;
+      grid.style.gridAutoRows = 'minmax(98px, auto)';
       renderStudentSummary();
     }
 
@@ -1008,7 +1007,7 @@
         grid.appendChild(cell);
       }
 
-      grid.style.gridAutoRows = numRows >= 6 ? '78px' : '90px';
+      grid.style.gridAutoRows = 'minmax(100px, auto)';
     }
 
     function selectMasterDay(dateStr) {
@@ -1165,7 +1164,7 @@
             SLOT_KEYS.map(k => `<div class="w-full text-center px-0.5 py-0.5 rounded border slot-empty text-[10px] sm:text-xs leading-tight">${escapeHtml(getSlotLabel(k))}</div>`).join('');
           grid.appendChild(cell);
         }
-        grid.style.gridAutoRows = numRows >= 6 ? '76px' : '88px';
+        grid.style.gridAutoRows = 'minmax(100px, auto)';
         return;
       }
 
