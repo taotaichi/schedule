@@ -455,8 +455,9 @@
     let auditLogs = loadLogs();
 
     const now = new Date();
-    let studentYear = now.getFullYear();
-    let studentMonth = now.getMonth();
+    const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    let studentYear = nextMonthDate.getFullYear();
+    let studentMonth = nextMonthDate.getMonth();
     let studentSelectedKeys = new Set();
 
     let teacherYear = now.getFullYear();
