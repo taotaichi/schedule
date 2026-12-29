@@ -1229,7 +1229,7 @@
         grid.appendChild(cell);
       }
 
-      grid.style.gridAutoRows = numRows >= 6 ? '76px' : '88px';
+      grid.style.gridAutoRows = 'minmax(98px, auto)';
 
       if (studentMonthLessons.length === 0) {
         listEl.innerHTML = `<div class="text-slate-400">${studentName} 在 ${formatMonthLabel(teacherYear, teacherMonth)} 尚無排課</div>`;
